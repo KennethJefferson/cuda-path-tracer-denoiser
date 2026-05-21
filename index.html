@@ -1,0 +1,706 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CUDA Wavefront Path Tracer — Scene Configurator</title>
+<style>
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --border: #1e293b;
+    --accent: #3b82f6;
+    --accent-glow: rgba(59, 130, 246, 0.15);
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .app-header {
+    background: linear-gradient(135deg, var(--surface), #0f172a);
+    border-bottom: 1px solid var(--border);
+    padding: 1.5rem 2rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .app-header h1 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    background: linear-gradient(90deg, var(--accent), #818cf8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .app-header .badge {
+    background: var(--accent-glow);
+    color: var(--accent);
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+  @media (max-width: 860px) {
+    .container { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+  }
+  .card h2 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .field {
+    margin-bottom: 1rem;
+  }
+  .field label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-bottom: 0.3rem;
+  }
+  .field select, .field input[type="text"] {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 0.85rem;
+  }
+  .field select:focus, .field input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  .slider-group {
+    margin-bottom: 1rem;
+  }
+  .slider-group label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-bottom: 0.3rem;
+  }
+  .slider-group label span.value {
+    color: var(--accent);
+    font-weight: 600;
+    font-family: 'Courier New', monospace;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .toggle-row:last-child { border-bottom: none; }
+  .toggle-row span {
+    font-size: 0.85rem;
+  }
+  .toggle {
+    position: relative;
+    width: 40px;
+    height: 22px;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle .track {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 11px;
+    cursor: pointer;
+    transition: 0.3s;
+  }
+  .toggle .track::before {
+    content: '';
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 2px;
+    bottom: 2px;
+    background: var(--text);
+    border-radius: 50%;
+    transition: 0.3s;
+  }
+  .toggle input:checked + .track {
+    background: var(--accent);
+  }
+  .toggle input:checked + .track::before {
+    transform: translateX(18px);
+    background: white;
+  }
+  .pipeline-viz {
+    grid-column: 1 / -1;
+  }
+  .pipeline-svg {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+  @media (max-width: 600px) {
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .stat-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.75rem;
+    text-align: center;
+  }
+  .stat-box .stat-val {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: 'Courier New', monospace;
+  }
+  .stat-box .stat-label {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-top: 0.2rem;
+  }
+  .command-block {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    color: var(--success);
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-top: 1rem;
+    position: relative;
+  }
+  .command-block .copy-btn {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    cursor: pointer;
+  }
+  .command-block .copy-btn:hover {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+  .collapsible-header {
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .collapsible-header .arrow {
+    transition: transform 0.3s;
+    font-size: 0.7rem;
+  }
+  .collapsible-header.open .arrow {
+    transform: rotate(90deg);
+  }
+  .collapsible-body {
+    overflow: hidden;
+    max-height: 0;
+    transition: max-height 0.3s ease;
+  }
+  .collapsible-body.open {
+    max-height: 2000px;
+  }
+  .memory-bar {
+    margin-top: 0.5rem;
+  }
+  .memory-bar .bar-bg {
+    height: 8px;
+    background: var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .memory-bar .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.5s ease;
+  }
+  .memory-bar .bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    margin-top: 0.2rem;
+  }
+  .full-width { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+    <rect x="2" y="2" width="24" height="24" rx="4" stroke="#3b82f6" stroke-width="2"/>
+    <circle cx="14" cy="14" r="5" fill="#3b82f6" opacity="0.3"/>
+    <circle cx="14" cy="14" r="2" fill="#3b82f6"/>
+    <line x1="14" y1="4" x2="14" y2="9" stroke="#3b82f6" stroke-width="1.5"/>
+    <line x1="14" y1="19" x2="14" y2="24" stroke="#3b82f6" stroke-width="1.5"/>
+    <line x1="4" y1="14" x2="9" y2="14" stroke="#3b82f6" stroke-width="1.5"/>
+    <line x1="19" y1="14" x2="24" y2="14" stroke="#3b82f6" stroke-width="1.5"/>
+  </svg>
+  <h1>CUDA Wavefront Path Tracer</h1>
+  <span class="badge">T1200 sm_75</span>
+  <span class="badge" style="background:rgba(34,197,94,0.15);color:#22c55e">ReSTIR DI</span>
+</header>
+
+<div class="container">
+
+  <!-- Scene Configuration -->
+  <div class="card">
+    <h2>Scene Configuration</h2>
+    <div class="field">
+      <label>Scene Preset</label>
+      <select id="sceneSelect" onchange="updateAll()">
+        <option value="cornell">Cornell Box (Classic)</option>
+        <option value="cornell-sphere">Cornell Box + Spheres</option>
+        <option value="sponza">Sponza Atrium (Light)</option>
+        <option value="custom">Custom Scene</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Camera Position (x, y, z)</label>
+      <input type="text" id="camPos" value="0.0, 1.0, 3.0" oninput="updateAll()">
+    </div>
+    <div class="field">
+      <label>Camera Target (x, y, z)</label>
+      <input type="text" id="camTarget" value="0.0, 1.0, 0.0" oninput="updateAll()">
+    </div>
+    <div class="field">
+      <label>Resolution</label>
+      <select id="resolution" onchange="updateAll()">
+        <option value="640x360">640×360 (nHD)</option>
+        <option value="960x540">960×540 (qHD)</option>
+        <option value="1280x720" selected>1280×720 (720p)</option>
+        <option value="1920x1080">1920×1080 (1080p)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Rendering Parameters -->
+  <div class="card">
+    <h2>Rendering Parameters</h2>
+    <div class="slider-group">
+      <label>Samples Per Pixel (spp) <span class="value" id="sppVal">8</span></label>
+      <input type="range" id="spp" min="1" max="64" value="8" step="1" oninput="updateAll()">
+    </div>
+    <div class="slider-group">
+      <label>Max Ray Depth <span class="value" id="depthVal">4</span></label>
+      <input type="range" id="maxDepth" min="1" max="8" value="4" step="1" oninput="updateAll()">
+    </div>
+    <div class="slider-group">
+      <label>ReSTIR Candidates (M) <span class="value" id="candidatesVal">32</span></label>
+      <input type="range" id="candidates" min="1" max="64" value="32" step="1" oninput="updateAll()">
+    </div>
+    <div class="slider-group">
+      <label>Spatial Reuse Radius <span class="value" id="radiusVal">30</span> px</label>
+      <input type="range" id="spatialRadius" min="0" max="50" value="30" step="1" oninput="updateAll()">
+    </div>
+    <div class="slider-group">
+      <label>Temporal M Clamp <span class="value" id="temporalMVal">20</span></label>
+      <input type="range" id="temporalM" min="1" max="50" value="20" step="1" oninput="updateAll()">
+    </div>
+  </div>
+
+  <!-- Feature Toggles -->
+  <div class="card">
+    <h2>Feature Toggles</h2>
+    <div class="toggle-row">
+      <span>ReSTIR Initial Sampling</span>
+      <label class="toggle">
+        <input type="checkbox" id="toggleInitial" checked onchange="updateAll()">
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <span>ReSTIR Spatial Reuse</span>
+      <label class="toggle">
+        <input type="checkbox" id="toggleSpatial" checked onchange="updateAll()">
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <span>ReSTIR Temporal Reuse</span>
+      <label class="toggle">
+        <input type="checkbox" id="toggleTemporal" checked onchange="updateAll()">
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <span>CNN Denoiser</span>
+      <label class="toggle">
+        <input type="checkbox" id="toggleDenoiser" checked onchange="updateAll()">
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <span>Visibility Correction</span>
+      <label class="toggle">
+        <input type="checkbox" id="toggleVisCorrection" checked onchange="updateAll()">
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <span>Energy Conservation Check</span>
+      <label class="toggle">
+        <input type="checkbox" id="toggleEnergyCheck" onchange="updateAll()">
+        <span class="track"></span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Performance Estimates -->
+  <div class="card">
+    <h2>Performance Estimates (T1200)</h2>
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-val" id="estFps">—</div>
+        <div class="stat-label">Est. FPS</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="estMs">—</div>
+        <div class="stat-label">Frame ms</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="estRays">—</div>
+        <div class="stat-label">Mrays/frame</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="estPsnr">—</div>
+        <div class="stat-label">Est. PSNR</div>
+      </div>
+    </div>
+    <div class="memory-bar">
+      <label style="font-size:0.75rem;color:var(--text-dim)">VRAM Usage</label>
+      <div class="bar-bg">
+        <div class="bar-fill" id="vramBar" style="width:0%;background:var(--success)"></div>
+      </div>
+      <div class="bar-label">
+        <span id="vramUsed">0 MB</span>
+        <span>4096 MB</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pipeline Visualization -->
+  <div class="card pipeline-viz">
+    <h2 class="collapsible-header" onclick="toggleCollapse(this)">
+      <span class="arrow">▶</span> Wavefront Pipeline Visualization
+    </h2>
+    <div class="collapsible-body" id="pipelineBody">
+      <div class="pipeline-svg">
+        <svg id="pipelineSvg" width="100%" height="220" viewBox="0 0 1100 220" preserveAspectRatio="xMidYMid meet">
+          <!-- Background -->
+          <rect x="0" y="0" width="1100" height="220" fill="#0a0e17" rx="8"/>
+          
+          <!-- Stage boxes -->
+          <g id="stage-raygen" class="stage" onclick="highlightStage('raygen')" style="cursor:pointer">
+            <rect x="20" y="60" width="110" height="50" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="2"/>
+            <text x="75" y="80" text-anchor="middle" fill="#3b82f6" font-size="11" font-weight="600">RayGen</text>
+            <text x="75" y="96" text-anchor="middle" fill="#64748b" font-size="9">Primary rays</text>
+          </g>
+          
+          <g id="stage-intersect" class="stage" onclick="highlightStage('intersect')" style="cursor:pointer">
+            <rect x="170" y="60" width="110" height="50" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="2"/>
+            <text x="225" y="80" text-anchor="middle" fill="#3b82f6" font-size="11" font-weight="600">Intersect</text>
+            <text x="225" y="96" text-anchor="middle" fill="#64748b" font-size="9">BVH traversal</text>
+          </g>
+          
+          <g id="stage-restir-i" class="stage" onclick="highlightStage('restir-i')" style="cursor:pointer">
+            <rect x="320" y="30" width="110" height="50" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="2"/>
+            <text x="375" y="50" text-anchor="middle" fill="#818cf8" font-size="11" font-weight="600">RS Initial</text>
+            <text x="375" y="66" text-anchor="middle" fill="#64748b" font-size="9">M candidates</text>
+          </g>
+          
+          <g id="stage-restir-s" class="stage" onclick="highlightStage('restir-s')" style="cursor:pointer">
+            <rect x="320" y="90" width="110" height="50" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="2"/>
+            <text x="375" y="110" text-anchor="middle" fill="#818cf8" font-size="11" font-weight="600">RS Spatial</text>
+            <text x="375" y="126" text-anchor="middle" fill="#64748b" font-size="9">Neighbor reuse</text>
+          </g>
+          
+          <g id="stage-restir-t" class="stage" onclick="highlightStage('restir-t')" style="cursor:pointer">
+            <rect x="320" y="150" width="110" height="50" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="2"/>
+            <text x="375" y="170" text-anchor="middle" fill="#818cf8" font-size="11" font-weight="600">RS Temporal</text>
+            <text x="375" y="186" text-anchor="middle" fill="#64748b" font-size="9">Prev frame</text>
+          </g>
+          
+          <g id="stage-shade" class="stage" onclick="highlightStage('shade')" style="cursor:pointer">
+            <rect x="490" y="60" width="110" height="50" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="2"/>
+            <text x="545" y="80" text-anchor="middle" fill="#3b82f6" font-size="11" font-weight="600">Shade</text>
+            <text x="545" y="96" text-anchor="middle" fill="#64748b" font-size="9">Disney BRDF</text>
+          </g>
+          
+          <g id="stage-accum" class="stage" onclick="highlightStage('accum')" style="cursor:pointer">
+            <rect x="660" y="60" width="110" height="50" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="2"/>
+            <text x="715" y="80" text-anchor="middle" fill="#22c55e" font-size="11" font-weight="600">Accumulate</text>
+            <text x="715" y="96" text-anchor="middle" fill="#64748b" font-size="9">Running sum</text>
+          </g>
+          
+          <g id="stage-denoise" class="stage" onclick="highlightStage('denoise')" style="cursor:pointer">
+            <rect x="830" y="60" width="110" height="50" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+            <text x="885" y="80" text-anchor="middle" fill="#f59e0b" font-size="11" font-weight="600">Denoiser</text>
+            <text x="885" y="96" text-anchor="middle" fill="#64748b" font-size="9">2-layer CNN</text>
+          </g>
+          
+          <g id="stage-display" class="stage" onclick="highlightStage('display')" style="cursor:pointer">
+            <rect x="990" y="60" width="90" height="50" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="2"/>
+            <text x="1035" y="80" text-anchor="middle" fill="#22c55e" font-size="11" font-weight="600">Display</text>
+            <text x="1035" y="96" text-anchor="middle" fill="#64748b" font-size="9">720p out</text>
+          </g>
+          
+          <!-- Arrows -->
+          <defs>
+            <marker id="arrow-blue" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#3b82f6"/>
+            </marker>
+            <marker id="arrow-purple" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#818cf8"/>
+            </marker>
+            <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#22c55e"/>
+            </marker>
+            <marker id="arrow-yellow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#f59e0b"/>
+            </marker>
+          </defs>
+          
+          <!-- Forward arrows -->
+          <line x1="130" y1="85" x2="168" y2="85" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+          <line x1="280" y1="85" x2="318" y2="55" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="280" y1="85" x2="318" y2="115" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="280" y1="85" x2="318" y2="175" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="430" y1="55" x2="488" y2="80" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="430" y1="115" x2="488" y2="90" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="430" y1="175" x2="488" y2="100" stroke="#818cf8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+          <line x1="600" y1="85" x2="658" y2="85" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+          <line x1="770" y1="85" x2="828" y2="85" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+          <line x1="940" y1="85" x2="988" y2="85" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrow-yellow)"/>
+          
+          <!-- Bounce loop arrow -->
+          <path d="M 545 110 Q 545 200 225 200 Q 100 200 75 140" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-red)"/>
+          <marker id="arrow-red" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#ef4444"/>
+          </marker>
+          <text x="300" y="215" text-anchor="middle" fill="#ef4444" font-size="9">Extension rays (bounce loop)</text>
+          
+          <!-- spp loop arrow -->
+          <path d="M 715 110 Q 715 10 75 10 Q 20 10 20 55" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="5,3"/>
+          <text x="370" y="8" text-anchor="middle" fill="#22c55e" font-size="9">Sample loop (spp iterations)</text>
+          
+          <!-- Stage info panel -->
+          <rect x="20" y="130" width="200" height="80" rx="6" fill="#111827" stroke="#1e293b"/>
+          <text x="30" y="148" fill="#64748b" font-size="9" font-weight="600">STAGE INFO</text>
+          <text x="30" y="165" fill="#e2e8f0" font-size="10" id="stageInfoName">Click a stage</text>
+          <text x="30" y="180" fill="#64748b" font-size="9" id="stageInfoDetail">—</text>
+          <text x="30" y="198" fill="#3b82f6" font-size="9" id="stageInfoStatus">—</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Build Command -->
+  <div class="card full-width">
+    <h2>Generated Build Command</h2>
+    <div class="command-block" id="buildCommand">
+      <button class="copy-btn" onclick="copyCommand()">Copy</button>
+      <span id="cmdText"></span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const stageInfo = {
+    'raygen': { name: 'RayGen Kernel', detail: 'Generates primary rays from camera. One thread per pixel. Applies sub-pitter jitter via PCG32 RNG.', status: 'Output: RayQueue (SOA)' },
+    'intersect': { name: 'Intersect Kernel', detail: 'Stackless BVH traversal + Möller-Trumbore ray-triangle intersection. No RT cores on T1200.', status: 'Output: HitQueue' },
+    'restir-i': { name: 'ReSTIR Initial', detail: 'Samples M light candidates per hit. Builds initial reservoir via RIS. Target function = BRDF × Light × G × V.', status: 'Output: Reservoir[M]' },
+    'restir-s': { name: 'ReSTIR Spatial', detail: 'Shares reservoirs with k neighbors within spatial radius. Visibility correction via shadow rays.', status: 'Output: Combined Reservoir' },
+    'restir-t': { name: 'ReSTIR Temporal', detail: 'Reprojects via velocity buffer. Combines with prev-frame reservoir. M clamped to prevent staleness.', status: 'Output: Final Reservoir' },
+    'shade': { name: 'Shade Kernel', detail: 'Evaluates Disney BRDF. Computes direct lighting from ReSTIR-selected light. Emits extension rays.', status: 'Output: Radiance + Extension Rays' },
+    'accum': { name: 'Accumulate', detail: 'Running sum of radiance per pixel. Divides by spp after all samples complete.', status: 'Output: Accumulation Buffer' },
+    'denoise': { name: 'CNN Denoiser', detail: '2-layer Conv2D: 9→16→3 channels. Ping-pong buffers. Skip connection preserves edges.', status: 'Output: Denoised 720p RGB' },
+    'display': { name: 'Display', detail: 'Tone mapping (ACES) + gamma correction. Present via SDL2/GLFW window.', status: 'Output: Final Frame' }
+  };
+
+  function highlightStage(id) {
+    const info = stageInfo[id];
+    if (!info) return;
+    document.getElementById('stageInfoName').textContent = info.name;
+    document.getElementById('stageInfoDetail').textContent = info.detail;
+    document.getElementById('stageInfoStatus').textContent = info.status;
+    
+    // Highlight the selected stage box
+    document.querySelectorAll('.stage rect').forEach(r => {
+      r.style.filter = '';
+      r.setAttribute('stroke-width', '2');
+    });
+    const g = document.getElementById('stage-' + id);
+    if (g) {
+      const rect = g.querySelector('rect');
+      rect.style.filter = 'brightness(1.3)';
+      rect.setAttribute('stroke-width', '3');
+    }
+  }
+
+  function toggleCollapse(header) {
+    header.classList.toggle('open');
+    const body = header.nextElementSibling;
+    body.classList.toggle('open');
+  }
+
+  function getResolution() {
+    const r = document.getElementById('resolution').value.split('x');
+    return { w: parseInt(r[0]), h: parseInt(r[1]) };
+  }
+
+  function estimatePerformance() {
+    const spp = parseInt(document.getElementById('spp').value);
+    const depth = parseInt(document.getElementById('maxDepth').value;
+    const { w, h } = getResolution();
+    const pixels = w * h;
+    const hasSpatial = document.getElementById('toggleSpatial').checked;
+    const hasTemporal = document.getElementById('toggleTemporal').checked;
+    const hasDenoiser = document.getElementById('toggleDenoiser').checked;
+    const radius = parseInt(document.getElementById('spatialRadius').value);
+    const candidates = parseInt(document.getElementById('candidates').value);
+
+    // Rough T1200 performance model
+    const baseRayCost = 0.08; // ms per million rays (BVH traversal on sm_75)
+    const shadeCost = 0.04;   // ms per million hits (Disney BRDF)
+    const restirCost = 0.02 * candidates / 32; // scales with M candidates
+    const spatialCost = hasSpatial ? 0.015 * (radius / 30) : 0;
+    const temporalCost = hasTemporal ? 0.008 : 0;
+    const denoiseCost = hasDenoiser ? 0.5 : 0; // fixed cost for 720p CNN
+
+    // Average rays per pixel = spp * (1 + avgBounces)
+    // avgBounces depends on depth and scene; estimate ~60% continuation
+    const avgBounces = Math.min(depth, 1 / 0.4 - 1) * 0.6;
+    const totalRaysPerPixel = spp * (1 + avgBounces);
+    const totalMrays = (pixels * totalRaysPerPixel) / 1e6;
+
+    const frameMs = totalMrays * (baseRayCost + shadeCost + restirCost + spatialCost + temporalCost) + denoiseCost;
+    const fps = 1000 / frameMs;
+
+    // PSNR estimate: base PSNR from spp, boosted by ReSTIR and denoiser
+    let psnr = 10 * Math.log10(spp) + 18; // base
+    if (hasSpatial) psnr += 2;
+    if (hasTemporal) psnr += 1.5;
+    if (hasDenoiser) psnr += 4;
+    psnr = Math.min(psnr, 48);
+
+    // VRAM estimate
+    const accumBuf = w * h * 12 / 1e6;
+    const gbuffer = w * h * 24 / 1e6;
+    const reservoirs = w * h * 32 * 2 / 1e6;
+    const rayQueue = Math.min(pixels * totalRaysPerPixel, 2e6) * 40 / 1e6;
+    const hitQueue = Math.min(pixels * totalRaysPerPixel, 2e6) * 20 / 1e6;
+    const denoiseBufs = hasDenoiser ? w * h * 64 * 2 / 1e6 : 0;
+    const bvh = 5;
+    const totalVram = accumBuf + gbuffer + reservoirs + rayQueue + hitQueue + denoiseBufs + bvh + 50; // +50 for OS/driver
+
+    return { fps: fps.toFixed(1), ms: frameMs.toFixed(1), mrays: totalMrays.toFixed(1), psnr: psnr.toFixed(1), vram: totalVram };
+  }
+
+  function updateAll() {
+    // Update slider labels
+    document.getElementById('sppVal').textContent = document.getElementById('spp').value;
+    document.getElementById('depthVal').textContent = document.getElementById('maxDepth').value;
+    document.getElementById('candidatesVal').textContent = document.getElementById('candidates').value;
+    document.getElementById('radiusVal').textContent = document.getElementById('spatialRadius').value;
+    document.getElementById('temporalMVal').textContent = document.getElementById('temporalM').value;
+
+    // Update performance estimates
+    const perf = estimatePerformance();
+    document.getElementById('estFps').textContent = perf.fps;
+    document.getElementById('estMs').textContent = perf.ms;
+    document.getElementById('estRays').textContent = perf.mrays;
+    document.getElementById('estPsnr').textContent = perf.psnr;
+
+    // Update VRAM bar
+    const vramPct = Math.min((perf.vram / 4096) * 100, 100);
+    const bar = document.getElementById('vramBar');
+    bar.style.width = vramPct + '%';
+    bar.style.background = vramPct > 90 ? 'var(--danger)' : vramPct > 70 ? 'var(--warning)' : 'var(--success)';
+    document.getElementById('vramUsed').textContent = perf.vram.toFixed(0) + ' MB';
+
+    // Update build command
+    const scene = document.getElementById('sceneSelect').value;
+    const res = document.getElementById('resolution').value;
+    const spp = document.getElementById('spp').value;
+    const depth = document.getElementById('maxDepth').value;
+    const cmd = `mkdir build && cd build\ncmake -G "Visual Studio 17 2022" -A x64 -T cuda ..\ncmake --build . --config Release\n.\\Release\\pathtrace.exe --scene ${scene} --spp ${spp} --depth ${depth} --res ${res}`;
+    document.getElementById('cmdText').textContent = cmd;
+  }
+
+  function copyCommand() {
+    const text = document.getElementById('cmdText').textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector('.copy-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 1500);
+    });
+  }
+
+  // Initialize
+  updateAll();
+</script>
+</body>
+</html>

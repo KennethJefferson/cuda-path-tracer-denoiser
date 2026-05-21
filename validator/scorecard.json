@@ -1,0 +1,56 @@
+{
+  "project": "cuda-path-tracer-denoiser",
+  "reviewer": "owl-alpha-validator",
+  "rubric": {
+    "correctness": {
+      "score": 7,
+      "rationale": "Kernels are structurally sound: raygen uses proper NDC→world transform, intersect uses Möller–Trumbore + slab AABB with __ldg, ReSTIR follows RIS with PCG32, shade uses cosine-weighted hemisphere + Russian roulette, denoiser implements correct 9→16→3 conv with shared-memory tiling. However: (1) shade hardcodes Lambertian BRDF not Disney; (2) ReSTIR spatial assumes block size = 256 without guard; (3) ReSTIR temporal hardcodes stride 1280; (4) renderer.cpp forward-declares kernels with scalar pointer signatures that don't match the SOA struct signatures in .cu files — build-breaking mismatch."
+    },
+    "code_quality": {
+      "score": 7,
+      "rationale": "Well-commented with vault citations and T1200 constraint notes. Consistent use of fmaf, __ldg, PCG32, SOA layout. Issues: (1) renderer.cpp kernel forward-declarations have wrong signatures vs actual kernels; (2) scene.cpp Cornell box winding orders inconsistent; (3) bvh.cpp passes vectors by value causing O(n²) copies; (4) window.cpp defines __device__ kernel in .cpp file; (5) bench scripts import C++ modules from Python."
+    },
+    "vault_grounding": {
+      "score": 8,
+      "rationale": "Every .cu and .cpp file includes vault citation comments with exact E:/ paths. All 8 Graphics vault paths verified on disk. Two ML vault paths in train_denoiser.py (Karpathy.Dev.MachineLearning) do not exist — minor since it's an optional offline script. Citations are relevant and well-placed."
+    },
+    "T1200_constraints_honored": {
+      "score": 8,
+      "rationale": "All kernels target sm_75 with no cp.async/TMA/FP8/RT/Tensor Cores. Shared memory budgets calculated (11.7 KB < 64 KB). PCG32 for low register footprint. __ldg for read-only loads. CMake sets CUDA_ARCHITECTURES 75. Memory budget ~334 MB << 4 GB. Minor: no __launch_bounds__ or -maxrregcount in CMakeLists.txt despite design discussion."
+    },
+    "design_doc_quality": {
+      "score": 9,
+      "rationale": "DESIGN.md is thorough with hardware constraints, algorithm derivation, pipeline, data structures, API signatures, correctness criteria, build commands, and risk register. ARCHITECTURE.md has memory budget table, Mermaid pipeline diagrams, per-kernel breakdowns. RESTIR_MATH.md provides rigorous RIS derivations, unbiasedness proof, and T1200 numerical considerations."
+    },
+    "html_ui_quality": {
+      "score": 7,
+      "rationale": "index.html is a polished dark-themed scene configurator; path_lifecycle.html is a ray-path visualizer. Both use modern CSS. Neither renders the Mermaid pipeline diagrams from ARCHITECTURE.md. Both are static mockups with no WebGL/WebGPU live preview canvas."
+    },
+    "build_buildability": {
+      "score": 5,
+      "rationale": "CMakeLists.txt lists CUDA_SOURCES but never adds them to add_executable — no .cu files compiled. renderer.cpp forward-declares kernels with wrong signatures. window.cpp has device code in .cpp. Bench scripts import C++ modules from Python. CMAKE_CUDA_STANDARD 11 is too low for C++20 host features. Project structure is correct and CMake intent clear, but it will not build as-is."
+    },
+    "bench_methodology": {
+      "score": 7,
+      "rationale": "Three scripts cover FPS, PSNR vs spp, and denoiser ablation. Methodology is sound: warmup, median+p95, GPU sync, 1024-spp ground truth. Issues: (1) scripts import C++ modules from Python; (2) quality_vs_spp.py computes psnr(gt,gt)=inf for delta; (3) denoiser_ablation API mismatch even if bindings existed."
+    }
+  },
+  "summary": "Well-architected CUDA wavefront path tracer with ReSTIR DI and CNN denoiser targeting the T1200. Design docs and math derivations are excellent. Kernels are structurally correct and respect hardware constraints. Primary blockers: CMake doesn't compile .cu files, kernel signatures mismatch between renderer.cpp and .cu files, and bench scripts cannot import C++ modules from Python.",
+  "blockers": [
+    "CMakeLists.txt does not include CUDA_SOURCES in add_executable — no .cu files are compiled",
+    "renderer.cpp forward-declares kernels with scalar pointer signatures that don't match the SOA struct-based kernel signatures in .cu files",
+    "bench scripts (Python) import from C++ modules (src.renderer, src.scene) which cannot be imported"
+  ],
+  "non_blocking_issues": [
+    "window.cpp contains __device__ code (convertAndCopy kernel) in a .cpp file — must be .cu",
+    "Shade kernel uses simplified Lambertian BRDF instead of full Disney BRDF as specified in DESIGN.md",
+    "ReSTIR temporal kernel hardcodes stride 1280 instead of taking width as parameter",
+    "Two ML vault citations in train_denoiser.py point to non-existent paths (Karpathy.Dev.MachineLearning)",
+    "README.md is missing from project root",
+    "synth/decision.json is missing (empty synth directory)",
+    "No __launch_bounds__ or -maxrregcount flags in CMakeLists.txt despite being discussed in design",
+    "scene.cpp Cornell box wall winding orders may be inconsistent (normals facing inward on some walls)"
+  ],
+  "overall_score": 7.1,
+  "verdict": "revise"
+}
